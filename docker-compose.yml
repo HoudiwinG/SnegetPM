@@ -1,0 +1,86 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: sneget-pms-db
+    env_file:
+      - .env
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-sneget_pms}
+      POSTGRES_USER: ${POSTGRES_USER:-pms}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    ports:
+      - "0.0.0.0:5453:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build:
+      context: ./src
+      dockerfile: Pm.Api/Dockerfile
+    container_name: sneget-pms-api
+    env_file:
+      - .env
+    environment:
+      ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Development}
+      # Внутри сети Compose хост БД — postgres, не localhost
+      ConnectionStrings__Default: Host=postgres;Port=5432;Database=${POSTGRES_DB:-sneget_pms};Username=${POSTGRES_USER:-pms};Password=${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      Jwt__Key: ${JWT_SIGNING_KEY:?Set JWT_SIGNING_KEY in .env}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Set ADMIN_PASSWORD in .env}
+      Cors__Origins__0: http://localhost:3020
+      Cors__Origins__1: http://localhost:5193
+      ArtifactStorage__RootPath: /data/artifacts
+      ArtifactStorage__ArchivePath: /data/artifacts-archive
+      Oidc__Enabled: ${OIDC_ENABLED:-false}
+      Oidc__Authority: ${OIDC_AUTHORITY:-}
+      Oidc__ClientId: ${OIDC_CLIENT_ID:-}
+      Oidc__Audience: ${OIDC_AUDIENCE:-}
+      Oidc__RedirectUri: ${OIDC_REDIRECT_URI:-http://localhost:3020/login}
+      Ldap__Enabled: ${LDAP_ENABLED:-false}
+      # Docker Desktop (Windows/WSL2) often cannot route to LAN DCs.
+      # LDAP_DOCKER_HOST/PORT point at a host-side TCP proxy (scripts/ldap-host-proxy.ps1).
+      Ldap__Host: ${LDAP_DOCKER_HOST:-${LDAP_HOST:-}}
+      Ldap__Port: ${LDAP_DOCKER_PORT:-${LDAP_PORT:-389}}
+      Ldap__UseSsl: ${LDAP_USE_SSL:-false}
+      Ldap__BindUser: ${LDAP_BIND_USER:-}
+      Ldap__BindPassword: ${LDAP_BIND_PASSWORD:-}
+      Ldap__SearchBase: ${LDAP_SEARCH_BASE:-}
+      Ldap__UsernameAttribute: ${LDAP_USERNAME_ATTRIBUTE:-sAMAccountName}
+      Ldap__AutoProvision: ${LDAP_AUTO_PROVISION:-true}
+      Smtp__Enabled: ${SMTP_ENABLED:-false}
+      Smtp__Host: ${SMTP_HOST:-}
+      Smtp__Port: ${SMTP_PORT:-25}
+      Smtp__UseSsl: ${SMTP_USE_SSL:-false}
+      Smtp__UserName: ${SMTP_USERNAME:-}
+      Smtp__Password: ${SMTP_PASSWORD:-}
+      Smtp__FromAddress: ${SMTP_FROM_ADDRESS:-noreply@example.local}
+      Smtp__FromDisplayName: ${SMTP_FROM_DISPLAY_NAME:-Менеджер задач}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "0.0.0.0:5100:8080"
+    volumes:
+      - ./data/artifacts:/data/artifacts
+      - ./data/artifacts-archive:/data/artifacts-archive
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  web:
+    build:
+      context: ./pm-web
+      dockerfile: Dockerfile
+      args:
+        VITE_API_URL: ""
+    container_name: sneget-pms-web
+    ports:
+      - "0.0.0.0:3020:80"
+    depends_on:
+      - api
+
+volumes:
+  pgdata:

@@ -1,0 +1,24 @@
+bin/
+obj/
+.vs/
+*.user
+*.suo
+*.user
+*.swp
+
+node_modules/
+dist/
+.DS_Store
+.env
+.env.local
+
+data/artifacts/**
+!data/artifacts/.gitkeep
+data/artifacts-archive/**
+!data/artifacts-archive/.gitkeep
+
+*.log
+coverage/
+
+# Local working documents and extracted reports (not for publication)
+testworks/
